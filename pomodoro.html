@@ -1,0 +1,178 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<title>番茄钟</title>
+<style>
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  body {
+    height: 100vh;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    background: #282c34;
+    font-family: -apple-system, "Helvetica Neue", sans-serif;
+    color: #abb2bf;
+    user-select: none;
+  }
+  .card {
+    width: 360px;
+    padding: 48px 32px;
+    text-align: center;
+  }
+  .phase {
+    font-size: 18px;
+    letter-spacing: 2px;
+    margin-bottom: 12px;
+    color: #abb2bf;
+  }
+  .time {
+    font-size: 96px;
+    font-weight: 700;
+    margin-bottom: 32px;
+    font-variant-numeric: tabular-nums;
+    transition: color 0.3s;
+  }
+  .buttons { display: flex; justify-content: center; gap: 12px; margin-bottom: 32px; }
+  button {
+    padding: 10px 20px;
+    font-size: 14px;
+    font-weight: 600;
+    border: none;
+    border-radius: 8px;
+    background: #3e4451;
+    color: #ffffff;
+    cursor: pointer;
+    transition: background 0.2s;
+  }
+  button:hover { background: #4b5263; }
+  button.primary { background: #61afef; color: #282c34; }
+  button.primary:hover { background: #7cc0f5; }
+  .count { font-size: 13px; color: #5c6370; }
+  .work { color: #e06c75; }
+  .short { color: #98c379; }
+  .long { color: #61afef; }
+</style>
+</head>
+<body>
+  <div class="card">
+    <div class="phase" id="phase">专注中</div>
+    <div class="time work" id="time">25:00</div>
+    <div class="buttons">
+      <button class="primary" id="toggle">开始</button>
+      <button id="skip">跳过</button>
+      <button id="reset">重置</button>
+    </div>
+    <div class="count" id="count">今日已完成 0 个番茄</div>
+  </div>
+
+<script>
+const PHASES = {
+  work:  { label: "专注中", minutes: 25, cls: "work"  },
+  short: { label: "短休息", minutes: 5,  cls: "short" },
+  long:  { label: "长休息", minutes: 15, cls: "long"  },
+};
+const ROUNDS_BEFORE_LONG = 4;
+
+let phase = "work";
+let remaining = PHASES.work.minutes * 60;
+let running = false;
+let roundInCycle = 0;
+let completed = 0;
+let intervalId = null;
+let originalTitle = "番茄钟";
+
+const elTime  = document.getElementById("time");
+const elPhase = document.getElementById("phase");
+const elCount = document.getElementById("count");
+const elToggle = document.getElementById("toggle");
+
+function render() {
+  const m = String(Math.floor(remaining / 60)).padStart(2, "0");
+  const s = String(remaining % 60).padStart(2, "0");
+  elTime.textContent = `${m}:${s}`;
+  elTime.className = "time " + PHASES[phase].cls;
+  elPhase.textContent = PHASES[phase].label;
+  elToggle.textContent = running ? "暂停" : "开始";
+  elCount.textContent = `今日已完成 ${completed} 个番茄`;
+  document.title = running ? `${m}:${s} · ${PHASES[phase].label}` : originalTitle;
+}
+
+function notify(message) {
+  if ("Notification" in window && Notification.permission === "granted") {
+    new Notification("番茄钟", { body: message });
+  }
+  try {
+    const ctx = new (window.AudioContext || window.webkitAudioContext)();
+    const o = ctx.createOscillator();
+    const g = ctx.createGain();
+    o.connect(g); g.connect(ctx.destination);
+    o.frequency.value = 880;
+    g.gain.setValueAtTime(0.3, ctx.currentTime);
+    g.gain.exponentialRampToValueAtTime(0.01, ctx.currentTime + 0.6);
+    o.start(); o.stop(ctx.currentTime + 0.6);
+  } catch (e) {}
+}
+
+function advance() {
+  if (phase === "work") {
+    completed++;
+    roundInCycle++;
+    if (roundInCycle >= ROUNDS_BEFORE_LONG) { phase = "long"; roundInCycle = 0; }
+    else { phase = "short"; }
+    notify(`完成一个番茄,休息一下(${PHASES[phase].label})`);
+  } else {
+    phase = "work";
+    notify("休息结束,开始下一个番茄");
+  }
+  remaining = PHASES[phase].minutes * 60;
+}
+
+function tick() {
+  remaining--;
+  if (remaining <= 0) advance();
+  render();
+}
+
+function toggle() {
+  running = !running;
+  if (running) {
+    if ("Notification" in window && Notification.permission === "default") {
+      Notification.requestPermission();
+    }
+    intervalId = setInterval(tick, 1000);
+  } else {
+    clearInterval(intervalId);
+    intervalId = null;
+  }
+  render();
+}
+
+function skip() {
+  clearInterval(intervalId);
+  running = false;
+  remaining = 0;
+  advance();
+  render();
+}
+
+function reset() {
+  clearInterval(intervalId);
+  running = false;
+  phase = "work";
+  roundInCycle = 0;
+  remaining = PHASES.work.minutes * 60;
+  render();
+}
+
+elToggle.addEventListener("click", toggle);
+document.getElementById("skip").addEventListener("click", skip);
+document.getElementById("reset").addEventListener("click", reset);
+window.addEventListener("keydown", (e) => {
+  if (e.code === "Space") { e.preventDefault(); toggle(); }
+});
+
+render();
+</script>
+</body>
+</html>

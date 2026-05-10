@@ -1,0 +1,12 @@
+# macOS
+.DS_Store
+
+# Claude Code local state
+.claude/
+
+# Build artifact (macOS app bundle)
+番茄钟.app/
+
+# Python
+__pycache__/
+*.pyc
